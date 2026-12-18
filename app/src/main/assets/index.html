@@ -7,7 +7,15 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif;overflow:hidden;touch-action:none;user-select:none}
 #home,#gav{position:absolute;left:0;top:0;right:0;bottom:0}
-#gav{display:none;background:#0d0a12}
+#gav,#tray{display:none;background:#0d0a12}
+#home,#gav,#tray{position:absolute;left:0;top:0;right:0;bottom:0}
+#tray{overflow-y:auto;touch-action:pan-y;padding:48px 12px 40px}
+#grade{display:grid;grid-template-columns:repeat(4,1fr);row-gap:22px}
+.cel{display:flex;flex-direction:column;align-items:center;gap:8px;position:relative}
+.cel .ic{position:relative;width:60px;height:60px}
+.cel .nm{font-size:12px;text-align:center;max-width:80px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cel .fv{position:absolute;top:-4px;right:6px;font-size:16px;color:#ead6ff;z-index:2}
+#dica{position:absolute;left:0;right:0;top:calc(6vh + 252px);text-align:center;font-size:13px;color:#b9adc8}
 #anel{position:absolute;left:50%;top:6vh;width:240px;height:240px;margin-left:-120px}
 #anelTxt{position:absolute;left:0;top:0;width:240px;height:240px;display:flex;flex-direction:column;align-items:center;justify-content:center}
 #hora{font-size:62px;font-weight:600}
@@ -38,9 +46,11 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font-family:sans-serif
     </svg>
     <div id="anelTxt"><div id="hora">--:--</div><div id="data"></div><div id="bat"></div></div>
   </div>
+  <div id="dica">Deslize para cima: todos os apps</div>
   <div id="discoHome"></div>
   <div id="nome"></div>
 </div>
+<div id="tray"><div id="grade"></div></div>
 <div id="gav"></div>
 <script>
 window.onerror = function (m, u, l) {
@@ -53,7 +63,7 @@ var APPS = [];
 var FAV = [];
 var homeD = null;
 var gavD = null;
-var gavAberta = false;
+var tela = 'home';
 
 try { APPS = JSON.parse(Android.apps()); } catch (e) { APPS = []; }
 try { var salvo = Android.fundo(); FAV = salvo ? salvo.split(',') : []; } catch (e) { FAV = []; }
@@ -180,34 +190,77 @@ function ciclo() {
   } catch (e) {}
 }
 
-function alternarFav() {
-  if (!gavD) return;
-  var n = APPS.length;
-  var s = APPS[((Math.round(gavD.st.pos) % n) + n) % n];
-  if (!s) return;
-  var i = FAV.indexOf(s.p);
+function trocarFav(p) {
+  var i = FAV.indexOf(p);
   if (i >= 0) {
     if (FAV.length > 3) FAV.splice(i, 1);
   } else {
-    FAV.push(s.p);
+    FAV.push(p);
     if (FAV.length > 6) FAV.shift();
   }
   try { Android.salvarFav(FAV.join(',')); } catch (e) {}
   montarHome();
+  montarTray();
+  if (gavD) gavD.desenhar();
   vibrar();
-  gavD.desenhar();
 }
 
-function abrirGav() {
-  gavAberta = true;
-  document.getElementById('gav').style.display = 'block';
-  document.getElementById('home').style.display = 'none';
+function alternarFav() {
+  if (!gavD) return;
+  var n = APPS.length;
+  var s = APPS[((Math.round(gavD.st.pos) % n) + n) % n];
+  if (s) trocarFav(s.p);
 }
-function voltarInicio() {
-  gavAberta = false;
-  document.getElementById('gav').style.display = 'none';
-  document.getElementById('home').style.display = 'block';
+
+function montarTray() {
+  var t = document.getElementById('tray');
+  var topoRolagem = t.scrollTop || 0;
+  var g = document.getElementById('grade');
+  g.innerHTML = '';
+  APPS.forEach(function (app) {
+    var c = document.createElement('div');
+    c.className = 'cel';
+    c.pp = app.p;
+    var ic = document.createElement('div');
+    ic.className = 'ic';
+    var img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + app.i;
+    ic.appendChild(img);
+    c.appendChild(ic);
+    if (FAV.indexOf(app.p) >= 0) {
+      var f = document.createElement('div');
+      f.className = 'fv';
+      f.textContent = '\u2605';
+      c.appendChild(f);
+    }
+    var nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = app.n;
+    c.appendChild(nm);
+    c.onclick = function () {
+      if (bloqueiaClique) return;
+      try { Android.abrir(app.p); } catch (e) {}
+    };
+    g.appendChild(c);
+  });
+  t.scrollTop = topoRolagem;
 }
+
+function achaP(el) {
+  while (el) {
+    if (el.pp) return el.pp;
+    el = el.parentNode;
+  }
+  return null;
+}
+
+function ir(nome) {
+  tela = nome;
+  document.getElementById('home').style.display = nome === 'home' ? 'block' : 'none';
+  document.getElementById('tray').style.display = nome === 'tray' ? 'block' : 'none';
+  document.getElementById('gav').style.display = nome === 'gav' ? 'block' : 'none';
+}
+function voltarInicio() { ir('home'); }
 
 var bloqueiaClique = false;
 var toque = null;
@@ -215,13 +268,15 @@ var timer = null;
 
 document.addEventListener('pointerdown', function (e) {
   bloqueiaClique = false;
-  var alvo = gavAberta ? gavD : homeD;
-  toque = { x: e.clientX, y: e.clientY, mov: false, base: alvo ? alvo.st.pos : 0, alvo: alvo, fim: false };
+  var alvo = tela === 'gav' ? gavD : (tela === 'home' ? homeD : null);
+  toque = { x: e.clientX, y: e.clientY, mov: false, base: alvo ? alvo.st.pos : 0, alvo: alvo, fim: false, p: achaP(e.target) };
   clearTimeout(timer);
   timer = setTimeout(function () {
     if (!toque || toque.mov || toque.fim) return;
     bloqueiaClique = true;
-    if (gavAberta) { alternarFav(); } else { try { Android.lanterna(); } catch (er) {} }
+    if (tela === 'home') { try { Android.lanterna(); } catch (er) {} }
+    else if (tela === 'gav') { alternarFav(); }
+    else if (tela === 'tray' && toque.p) { trocarFav(toque.p); }
   }, 700);
 });
 
@@ -235,22 +290,18 @@ document.addEventListener('pointermove', function (e) {
     clearTimeout(timer);
   }
   if (!toque.mov) return;
-  if (!gavAberta) {
-    if (dx < -60 && Math.abs(dx) > Math.abs(dy) * 1.5 && toque.y < H - 260) {
-      toque.fim = true;
-      abrirGav();
-      return;
-    }
-    if (toque.y >= H - 260 && toque.alvo) {
+  var horiz = Math.abs(dx) > Math.abs(dy) * 1.5;
+  if (tela === 'home') {
+    if (dy < -60 && Math.abs(dy) > Math.abs(dx) * 1.5) { toque.fim = true; ir('tray'); return; }
+    if (toque.y >= H - 260 && toque.alvo && horiz) {
       toque.alvo.st.pos = toque.base - dx / 100;
       toque.alvo.desenhar();
     }
-  } else {
-    if (dx > 90 && Math.abs(dx) > Math.abs(dy) * 2) {
-      toque.fim = true;
-      voltarInicio();
-      return;
-    }
+  } else if (tela === 'tray') {
+    if (dx < -90 && horiz) { toque.fim = true; ir('gav'); return; }
+    if (dx > 90 && horiz) { toque.fim = true; ir('home'); return; }
+  } else if (tela === 'gav') {
+    if (dx > 90 && Math.abs(dx) > Math.abs(dy) * 2) { toque.fim = true; ir('tray'); return; }
     if (toque.alvo) {
       toque.alvo.st.pos = toque.base - dy / 120;
       toque.alvo.desenhar();
@@ -274,6 +325,7 @@ ciclo();
 setInterval(ciclo, 5000);
 montarHome();
 montarGav();
+montarTray();
 </script>
 </body>
 </html>
