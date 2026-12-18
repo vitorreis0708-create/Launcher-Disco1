@@ -28,9 +28,9 @@ function mk(list,cfg,host){
  var els=list.map(function(a,i){var d=document.createElement('div');d.className='ic';d.innerHTML='<img src="data:image/png;base64,'+a.i+'">';host.appendChild(d);return d});
  var st={pos:0,y0:0,x0:0,mv:false,ult:0};
  function draw(){var n=list.length;els.forEach(function(d,i){var x=((i-st.pos)%n+n)%n;if(x>=n/2)x-=n;var ang=(cfg.passo*x+cfg.extra*Math.tanh(x*1.5))*Math.PI/180;var s=cfg.min+cfg.dif*Math.max(0,1-Math.abs(x));var px,py;
-  if(cfg.vert){px=cfg.cx-cfg.r*Math.cos(ang);py=cfg.cy+cfg.r*Math.sin(ang)}else{px=cfg.cx+cfg.r*Math.sin(ang);py=cfg.cy-cfg.r*Math.cos(ang)}
+  if(cfg.vert){px=cfg.cx+cfg.r*Math.cos(ang);py=cfg.cy+cfg.r*Math.sin(ang)}else{px=cfg.cx+cfg.r*Math.sin(ang);py=cfg.cy-cfg.r*Math.cos(ang)}
   d.style.width=d.style.height=s+'px';d.style.left=(px-s/2)+'px';d.style.top=(py-s/2)+'px';d.style.display=Math.abs(x)>cfg.vis?'none':'flex';d.classList.toggle('sel',Math.round(x)==0)});
-  var sel=list[((Math.round(st.pos)%n)+n)%n];if(cfg.nome)cfg.nome.textContent=sel?sel.n:'';
+  var sel=list[((Math.round(st.pos)%n)+n)%n];if(cfg.nome)cfg.nome.textContent=sel?sel.n+(cfg.vert&&FAV.indexOf(sel.p)>=0?' ★':''):'';
   var k=Math.round(st.pos);if(k!=st.ult){st.ult=k;try{Android.vibrar()}catch(e){}}}
  els.forEach(function(d,i){d.onclick=function(){if(st.mv)return;var n=list.length,x=((i-st.pos)%n+n)%n;if(x>=n/2)x-=n;if(Math.abs(x)<.5)Android.abrir(list[i].p);else{st.pos=Math.round(st.pos+x);draw()}}});
  return{st:st,draw:draw,list:list};
@@ -47,17 +47,11 @@ function ciclo(){var d=new Date();document.getElementById('hora').textContent=('
  document.getElementById('arco').setAttribute('stroke',n<100?'url(#g)':'#a83fd9');document.getElementById('bat').textContent=b[1]=='true'?'Carregando '+n+'%':''}catch(e){}}
 setInterval(ciclo,5000);ciclo();
 var gavAberta=false,ativo=null,x0=0,y0=0,ult=0,mv=false,lt=null;
+function alternarFav(){var n=APPS.length,s=APPS[((Math.round(gavD.st.pos)%n)+n)%n];if(!s)return;var i=FAV.indexOf(s.p);if(i>=0){if(FAV.length>3)FAV.splice(i,1)}else{FAV.push(s.p);if(FAV.length>6)FAV.shift()}try{Android.salvarFav(FAV.join(','))}catch(e){}montarHome();try{Android.vibrar()}catch(e){}gavD.draw()}
 function abrirGav(){gavAberta=true;document.getElementById('gav').style.display='block';document.getElementById('home').style.display='none'}
 function voltarInicio(){gavAberta=false;document.getElementById('gav').style.display='none';document.getElementById('home').style.display='block'}
-document.body.addEventListener('pointerdown',function(e){x0=e.clientX;y0=e.clientY;ult=e.clientX;mv=false;ativo=gavAberta?gavD:homeD;ativo.st.mv=false;lt=setTimeout(function(){if(!mv&&!gavAberta){try{Android.lanterna()}catch(er){}}},700)});
+document.body.addEventListener('pointerdown',function(e){x0=e.clientX;y0=e.clientY;ult=e.clientX;mv=false;ativo=gavAberta?gavD:homeD;ativo.st.mv=false;lt=setTimeout(function(){if(mv)return;if(!gavAberta){try{Android.lanterna()}catch(er){}}else{alternarFav()}},700)});
 document.body.addEventListener('pointermove',function(e){if(!ativo)return;var dx=e.clientX-x0,dy=e.clientY-y0;
  if(!mv&&Math.abs(dx)+Math.abs(dy)>10){mv=true;ativo.st.mv=true;clearTimeout(lt)}
  if(!mv)return;
- if(!gavAberta&&dx<-60&&Math.abs(dx)>Math.abs(dy)*1.5&&e.clientY<H-260){abrirGav();ativo=null;return}
- if(gavAberta&&dx>90&&Math.abs(dx)>Math.abs(dy)*2){voltarInicio();ativo=null;return}
- if(gavAberta){var p=e.clientY-y0;gavD.st.pos=gavD.st.base+(-p/120);gavD.draw()}
- else if(e.clientY>=H-260){homeD.st.pos=homeD.st.base-(dx/100);homeD.draw()}});
-document.body.addEventListener('pointerup',function(){clearTimeout(lt);if(ativo){var s=ativo.st;s.pos=Math.round(s.pos);s.base=s.pos;ativo.draw()}ativo=null;setTimeout(function(){if(homeD)homeD.st.mv=false;if(gavD)gavD.st.mv=false},50)});
-document.body.addEventListener('pointerdown',function(){if(homeD&&homeD.st.base===undefined)homeD.st.base=homeD.st.pos;if(gavD&&gavD.st.base===undefined)gavD.st.base=gavD.st.pos},true);
-montarHome();montarGav();
-</script></body></html>
+ if(!gavAberta&&dx<-60&&Math.abs(dx)>Math.abs(dy)*1.5&&e.clientY<H-2
